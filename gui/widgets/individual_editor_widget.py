@@ -148,6 +148,7 @@ class IndividualEditorWidget(QWidget):
                 # 3. Obtém os dados da nova imagem: do cache ou lendo os metadados do arquivo
                 if path_str in self.image_data_cache:
                     self.settings.set_data(self.image_data_cache[path_str])
+                    self.image_data_cache[path_str] = self.settings.get_data()
                 else:
                     self._load_and_apply_metadata(path_str)
         else:
@@ -308,10 +309,11 @@ class IndividualEditorWidget(QWidget):
         else:
             results = []
             try:
+                pinned_overrides = self.settings.get_pinned_data()
                 for item in selected_items:
                     img_path = item.text()
                     if img_path in self.image_data_cache:
-                        data = self.image_data_cache[img_path]
+                        data = dict(self.image_data_cache[img_path])
                     else:
                         meta = MetadataParser.extract_custom_metadata(img_path)
                         temp_settings = LegendSettingsWidget(self.config)
@@ -326,6 +328,9 @@ class IndividualEditorWidget(QWidget):
                         else:
                             temp_settings.clear_fields()
                         data = temp_settings.get_data()
+
+                    if pinned_overrides:
+                        data.update(pinned_overrides)
 
                     text = self.settings.build_legend_text(data)
                     show_date = data.get("show_date", True)

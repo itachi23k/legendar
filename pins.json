@@ -1,0 +1,23 @@
+{
+  "servico": {
+    "pinned": [
+      "DESMOBILIZAÇÃO"
+    ],
+    "recent": [
+      "REMOÇÃO E TRANSPORTE"
+    ]
+  },
+  "obra": {
+    "pinned": [
+      "SR-592/2020",
+      "TT-563/2024"
+    ],
+    "recent": []
+  },
+  "lado": {
+    "pinned": [
+      "E"
+    ],
+    "recent": []
+  }
+}

@@ -10,14 +10,16 @@ from core.font_manager import FontManager
 from core.estaca_adjuster import EstacaAdjuster
 from gui.dialogs.coordinate_converter_dialog import CoordinateConverterDialog
 from gui.widgets.estaca_adjust_widget import EstacaAdjustWidget
+from gui.widgets.pin_button import PinButton
 
 class LegendSettingsWidget(QWidget):
     data_changed = Signal()
     ler_foto_requested = Signal()
 
-    def __init__(self, config: ConfigManager):
-        super().__init__()
+    def __init__(self, config: ConfigManager, parent=None):
+        super().__init__(parent)
         self.config = config
+        self.pin_buttons: dict[str, PinButton] = {}
         self._init_ui()
         self._load_values_from_config()
         self._connect_signals()
@@ -28,7 +30,7 @@ class LegendSettingsWidget(QWidget):
 
         self.obras = ["TT-563/2024", "SR-592/2020", "SR-593/2020"]
         self.servicos = [
-            "APLICAÇÃO DE BGS", "APLICAÇÃO DE CBUQ", "CAMADA DE MACADAME SECO",
+            "CORREÇÃO DE FISSURAS", "MFC-01","EDA-01", "DAR-02", "DEB-01", "APLICAÇÃO DE BGS", "APLICAÇÃO DE CBUQ", "CAMADA DE MACADAME SECO",
             "CAMADA DE REFORÇO", "CANTEIRO DE OBRAS", "CHECKLIST DE EQUIPAMENTO",
             "CORREÇÃO DE ENROCAMENTO", "DESCARREGAMENTO DE BALSA", "ENROCAMENTO",
             "EROSÃO", "ESTOQUE DE MATERIAL", "EXECUÇÃO DE BUEIRO",
@@ -36,10 +38,10 @@ class LegendSettingsWidget(QWidget):
             "IMPLANTAÇÃO DE PLACAS", "IMPRIMAÇÃO", "LANÇAMENTO DE BGS",
             "LASTRO DE BRITA", "LASTRO DE AREIA", "LIMPEZA DE SARJETA", "LIMPEZA DE VALA DE DRENAGEM",
             "PATRULHA DE EQUIPAMENTOS", "PINTURA DE LIGAÇÃO", "PLANTIO DE GRAMA",
-            "PONTE DE MADEIRA", "RECOMPOSIÇÃO MECANIZADA DE ATERRO",
-            "REFORMA DE PONTE", "REGULARIZAÇÃO DE SUBLEITO", "REMENDO PROFUNDO",
+            "PONTE DE MADEIRA IG. FLORES", "COMPACTAÇÃO",
+            "REFORMA DE PONTE", "REGULARIZAÇÃO DE SUBLEITO", "REMENDO PROFUNDO", "DESMOBILIZAÇÃO",
             "REMOÇÃO DE ÁRVORES", "REMOÇÃO E TRANSPORTE", "REVESTIMENTO PRIMÁRIO 01",
-            "REVESTIMENTO PRIMÁRIO 02", "ROÇADA", "SINALIZAÇÃO TEMPORÁRIA",
+            "REVESTIMENTO PRIMÁRIO 02", "ROÇADA", "SINALIZAÇÃO TEMPORÁRIA", "DESMOBILIZAÇÃO",
             "SINALIZAÇÃO VERTICAL", "TAPA BURACO", "TEMPO CHUVOSO", "VALA DE DRENAGEM"
         ]
         self.meses = [f"{i:02d}" for i in range(1, 13)]
@@ -49,23 +51,28 @@ class LegendSettingsWidget(QWidget):
 
         self.combo_obra = QComboBox()
         self.combo_obra.addItems(self.obras)
-        form.addRow("Obra:", self.combo_obra)
+        form.addRow("Obra:", self._with_pin(self.combo_obra, "obra", "Obra"))
 
         self.combo_servico = QComboBox()
         self.combo_servico.addItems(self.servicos)
-        form.addRow("Serviço:", self.combo_servico)
+        form.addRow("Serviço:", self._with_pin(self.combo_servico, "servico", "Serviço"))
 
         self.edit_utm = QLineEdit()
-        form.addRow("Coordenada UTM:", self.edit_utm)
+        form.addRow("Coordenada UTM:", self._with_pin(self.edit_utm, "utm", "Coordenada UTM"))
 
         hbox_estaca = QHBoxLayout()
+        hbox_estaca.setSpacing(4)
         self.edit_estaca = QLineEdit()
-        self.edit_estaca.setMaximumWidth(100)
+        self.edit_estaca.setMaximumWidth(90)
+        pin_estaca = self._create_pin_button("estaca", "Estaca")
         self.combo_lado = QComboBox()
         self.combo_lado.addItems(self.lados)
+        pin_lado = self._create_pin_button("lado", "Lado")
         self.btn_buscar_utm = QPushButton("Buscar UTM")
         hbox_estaca.addWidget(self.edit_estaca)
+        hbox_estaca.addWidget(pin_estaca)
         hbox_estaca.addWidget(self.combo_lado)
+        hbox_estaca.addWidget(pin_lado)
         hbox_estaca.addWidget(self.btn_buscar_utm)
         form.addRow("Estaca/Lado:", hbox_estaca)
 
@@ -88,7 +95,12 @@ class LegendSettingsWidget(QWidget):
         form.addRow("Dia/Mês/Ano:", hbox_data)
 
         self.check_data = QCheckBox("Exibir data no texto final")
-        form.addRow("", self.check_data)
+        hbox_show_date = QHBoxLayout()
+        hbox_show_date.setContentsMargins(0, 0, 0, 0)
+        hbox_show_date.addWidget(self.check_data)
+        hbox_show_date.addWidget(self._create_pin_button("show_date", "Exibir data"))
+        hbox_show_date.addStretch()
+        form.addRow("", hbox_show_date)
 
         self.edit_obs = QTextEdit()
         self.edit_obs.setMaximumHeight(80)
@@ -109,6 +121,44 @@ class LegendSettingsWidget(QWidget):
         hbox_buttons.addWidget(self.btn_ler_foto)
         hbox_buttons.addWidget(self.btn_conv_coord)
         layout.addLayout(hbox_buttons)
+
+    def _create_pin_button(self, field_key: str, field_label: str) -> PinButton:
+        """Cria e registra um botão de pin checkable para o campo informado."""
+        pin = PinButton(field_label, self)
+        self.pin_buttons[field_key] = pin
+        return pin
+
+    def _with_pin(self, widget: QWidget, field_key: str, field_label: str) -> QHBoxLayout:
+        """Retorna um layout horizontal com o widget e seu botão de pin."""
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        row.addWidget(widget, 1)
+        row.addWidget(self._create_pin_button(field_key, field_label))
+        return row
+
+    def is_pinned(self, field_key: str) -> bool:
+        """Indica se o campo está atualmente fixado pelo botão de pin."""
+        pin = self.pin_buttons.get(field_key)
+        return pin.isChecked() if pin is not None else False
+
+    def get_pinned_data(self) -> dict:
+        """Retorna apenas as chaves de get_data() pertencentes aos campos fixados."""
+        full_data = self.get_data()
+        mapping = {
+            "obra": ("obra_idx", "obra_text"),
+            "servico": ("servico_idx", "servico_text"),
+            "utm": ("utm",),
+            "estaca": ("estaca", "estaca_adjust"),
+            "lado": ("lado_idx", "lado_text"),
+            "show_date": ("show_date",),
+        }
+        pinned = {}
+        for field_key, data_keys in mapping.items():
+            if self.is_pinned(field_key):
+                for key in data_keys:
+                    pinned[key] = full_data[key]
+        return pinned
 
     def _connect_signals(self):
         for combo in [self.combo_obra, self.combo_servico, self.combo_lado, self.combo_mes]:
@@ -167,22 +217,28 @@ class LegendSettingsWidget(QWidget):
     def clear_fields(self):
         self._is_updating = True
         try:
-            self.edit_utm.clear()
-            self.edit_estaca.clear()
-            self.estaca_adjust.set_adjustment(0)
+            if not self.is_pinned("utm"):
+                self.edit_utm.clear()
+            if not self.is_pinned("estaca"):
+                self.edit_estaca.clear()
+                self.estaca_adjust.set_adjustment(0)
             self.edit_dia.clear()
             self.combo_mes.setCurrentIndex(0)
             self.edit_ano.clear()
             self.edit_obs.clear()
-            self.combo_obra.setCurrentIndex(self.config.get("obra_idx", 0))
-            self.combo_servico.setCurrentIndex(self.config.get("servico_idx", 0))
-            lado_default = self.config.get("lado", "D")
-            idx_lado = self.combo_lado.findText(lado_default)
-            if idx_lado >= 0:
-                self.combo_lado.setCurrentIndex(idx_lado)
-            else:
-                self.combo_lado.setCurrentIndex(0)
-            self.check_data.setChecked(self.config.get("show_date", True))
+            if not self.is_pinned("obra"):
+                self.combo_obra.setCurrentIndex(self.config.get("obra_idx", 0))
+            if not self.is_pinned("servico"):
+                self.combo_servico.setCurrentIndex(self.config.get("servico_idx", 0))
+            if not self.is_pinned("lado"):
+                lado_default = self.config.get("lado", "D")
+                idx_lado = self.combo_lado.findText(lado_default)
+                if idx_lado >= 0:
+                    self.combo_lado.setCurrentIndex(idx_lado)
+                else:
+                    self.combo_lado.setCurrentIndex(0)
+            if not self.is_pinned("show_date"):
+                self.check_data.setChecked(self.config.get("show_date", True))
         finally:
             self._is_updating = False
         self.data_changed.emit()
@@ -214,31 +270,37 @@ class LegendSettingsWidget(QWidget):
 
         self._is_updating = True
         try:
-            if "obra_idx" in data and 0 <= data["obra_idx"] < self.combo_obra.count():
-                self.combo_obra.setCurrentIndex(data["obra_idx"])
-            elif "obra_text" in data:
-                idx = self.combo_obra.findText(data["obra_text"])
-                if idx >= 0:
-                    self.combo_obra.setCurrentIndex(idx)
+            if not self.is_pinned("obra"):
+                if "obra_idx" in data and 0 <= data["obra_idx"] < self.combo_obra.count():
+                    self.combo_obra.setCurrentIndex(data["obra_idx"])
+                elif "obra_text" in data:
+                    idx = self.combo_obra.findText(data["obra_text"])
+                    if idx >= 0:
+                        self.combo_obra.setCurrentIndex(idx)
 
-            if "servico_idx" in data and 0 <= data["servico_idx"] < self.combo_servico.count():
-                self.combo_servico.setCurrentIndex(data["servico_idx"])
-            elif "servico_text" in data:
-                idx = self.combo_servico.findText(data["servico_text"])
-                if idx >= 0:
-                    self.combo_servico.setCurrentIndex(idx)
+            if not self.is_pinned("servico"):
+                if "servico_idx" in data and 0 <= data["servico_idx"] < self.combo_servico.count():
+                    self.combo_servico.setCurrentIndex(data["servico_idx"])
+                elif "servico_text" in data:
+                    idx = self.combo_servico.findText(data["servico_text"])
+                    if idx >= 0:
+                        self.combo_servico.setCurrentIndex(idx)
 
-            self.edit_utm.setText(data.get("utm", ""))
-            self.edit_estaca.setText(data.get("estaca", ""))
+            if not self.is_pinned("utm"):
+                self.edit_utm.setText(data.get("utm", ""))
+            if not self.is_pinned("estaca"):
+                self.edit_estaca.setText(data.get("estaca", ""))
 
-            if "lado_idx" in data and 0 <= data["lado_idx"] < self.combo_lado.count():
-                self.combo_lado.setCurrentIndex(data["lado_idx"])
-            elif "lado_text" in data:
-                idx = self.combo_lado.findText(data["lado_text"])
-                if idx >= 0:
-                    self.combo_lado.setCurrentIndex(idx)
+            if not self.is_pinned("lado"):
+                if "lado_idx" in data and 0 <= data["lado_idx"] < self.combo_lado.count():
+                    self.combo_lado.setCurrentIndex(data["lado_idx"])
+                elif "lado_text" in data:
+                    idx = self.combo_lado.findText(data["lado_text"])
+                    if idx >= 0:
+                        self.combo_lado.setCurrentIndex(idx)
 
-            self.estaca_adjust.set_adjustment(data.get("estaca_adjust", 0))
+            if not self.is_pinned("estaca"):
+                self.estaca_adjust.set_adjustment(data.get("estaca_adjust", 0))
             self.edit_dia.setText(data.get("dia", ""))
 
             if "mes_idx" in data and 0 <= data["mes_idx"] < self.combo_mes.count():
@@ -246,7 +308,7 @@ class LegendSettingsWidget(QWidget):
 
             self.edit_ano.setText(data.get("ano", ""))
 
-            if "show_date" in data:
+            if not self.is_pinned("show_date") and "show_date" in data:
                 self.check_data.setChecked(bool(data["show_date"]))
 
             self.edit_obs.setPlainText(data.get("obs", ""))
@@ -297,46 +359,53 @@ class LegendSettingsWidget(QWidget):
         self._is_updating = True
         try:
             # Limpa campos dinâmicos previamente para não reter lixo de fotos anteriores
-            self.edit_utm.clear()
-            self.edit_estaca.clear()
-            self.estaca_adjust.set_adjustment(0)
+            if not self.is_pinned("utm"):
+                self.edit_utm.clear()
+            if not self.is_pinned("estaca"):
+                self.edit_estaca.clear()
+                self.estaca_adjust.set_adjustment(0)
             self.edit_dia.clear()
             self.combo_mes.setCurrentIndex(0)
             self.edit_ano.clear()
             self.edit_obs.clear()
 
-            obra = meta.get("obra", "").upper()
-            idx = self.combo_obra.findText(obra)
-            if idx >= 0:
-                self.combo_obra.setCurrentIndex(idx)
-            else:
-                self.combo_obra.setCurrentIndex(self.config.get("obra_idx", 0))
+            if not self.is_pinned("obra"):
+                obra = meta.get("obra", "").upper()
+                idx = self.combo_obra.findText(obra)
+                if idx >= 0:
+                    self.combo_obra.setCurrentIndex(idx)
+                else:
+                    self.combo_obra.setCurrentIndex(self.config.get("obra_idx", 0))
 
-            servico = meta.get("servico", "").upper()
-            idx = self.combo_servico.findText(servico)
-            if idx < 0:
-                for i in range(self.combo_servico.count()):
-                    item_text = self.combo_servico.itemText(i).upper()
-                    if item_text in servico or servico in item_text:
-                        idx = i
-                        break
-            if idx >= 0:
-                self.combo_servico.setCurrentIndex(idx)
-            else:
-                self.combo_servico.setCurrentIndex(self.config.get("servico_idx", 0))
+            if not self.is_pinned("servico"):
+                servico = meta.get("servico", "").upper()
+                idx = self.combo_servico.findText(servico)
+                if idx < 0:
+                    for i in range(self.combo_servico.count()):
+                        item_text = self.combo_servico.itemText(i).upper()
+                        if item_text in servico or servico in item_text:
+                            idx = i
+                            break
+                if idx >= 0:
+                    self.combo_servico.setCurrentIndex(idx)
+                else:
+                    self.combo_servico.setCurrentIndex(self.config.get("servico_idx", 0))
 
-            self.edit_estaca.setText(meta.get("estaca", ""))
+            if not self.is_pinned("estaca"):
+                self.edit_estaca.setText(meta.get("estaca", ""))
 
-            lado = meta.get("lado", "").upper()
-            idx = self.combo_lado.findText(lado)
-            if idx >= 0:
-                self.combo_lado.setCurrentIndex(idx)
-            else:
-                idx_lado = self.combo_lado.findText(self.config.get("lado", "D"))
-                if idx_lado >= 0:
-                    self.combo_lado.setCurrentIndex(idx_lado)
+            if not self.is_pinned("lado"):
+                lado = meta.get("lado", "").upper()
+                idx = self.combo_lado.findText(lado)
+                if idx >= 0:
+                    self.combo_lado.setCurrentIndex(idx)
+                else:
+                    idx_lado = self.combo_lado.findText(self.config.get("lado", "D"))
+                    if idx_lado >= 0:
+                        self.combo_lado.setCurrentIndex(idx_lado)
 
-            self.edit_utm.setText(meta.get("utm", ""))
+            if not self.is_pinned("utm"):
+                self.edit_utm.setText(meta.get("utm", ""))
 
             data = meta.get("data", "")
             partes = data.split("/")

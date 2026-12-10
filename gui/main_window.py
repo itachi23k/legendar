@@ -26,7 +26,8 @@ class MainWindow(QMainWindow):
             default_font="Araboto-Normal"
         )
 
-        logo_path = "G:\\Meu Drive\\LEGENDA\\logo-lcm.jpeg"
+        logo_path = "C:\\Users\\cassio\\Downloads\\logo-lcm.jpeg"
+        #logo_path = "G:\\Meu Drive\\LEGENDA\\logo-lcm.jpeg"
         self.logo_inserter = LogoInserter(
             logo_path=logo_path,
             logo_width_pct=20.0,

@@ -127,5 +127,54 @@ class TestIndividualMetadataSync(unittest.TestCase):
         self.assertEqual(editor.settings.combo_servico.currentText(), "ROÇADA")
         self.assertEqual(editor.settings.edit_obs.toPlainText(), "")  # Foto 1 não recebeu obs da Foto 2!
 
+    def test_pins_preserve_values_across_photos(self):
+        """Valida que os botões 📌 (checkable) em obra, estaca, lado, utm e exibir data
+        mantêm os valores fixados ao trocar para outra foto (com ou sem metadados)."""
+        editor = IndividualEditorWidget(
+            self.config, self.renderer, self.logo_inserter, self.processor
+        )
+        settings = editor.settings
+
+        for key in ("obra", "servico", "utm", "estaca", "lado", "show_date"):
+            self.assertIn(key, settings.pin_buttons)
+            self.assertTrue(settings.pin_buttons[key].isCheckable())
+
+        editor.image_list.add_files([str(self.photo1), str(self.photo2), str(self.photo3)])
+
+        # Seleciona Foto 1 e fixa obra, estaca, lado, utm e exibir data
+        editor.image_list.setCurrentRow(0)
+        settings.check_data.setChecked(False)
+        for key in ("obra", "estaca", "lado", "utm", "show_date"):
+            settings.pin_buttons[key].setChecked(True)
+
+        # Troca para Foto 2 (possui metadados diferentes; servico NÃO está fixado)
+        editor.image_list.setCurrentRow(1)
+        self.assertEqual(settings.combo_obra.currentText(), "TT-563/2024")
+        self.assertEqual(settings.edit_estaca.text(), "100+0")
+        self.assertEqual(settings.combo_lado.currentText(), "D")
+        self.assertEqual(settings.edit_utm.text(), "20M 111111 2222222")
+        self.assertFalse(settings.check_data.isChecked())
+        self.assertEqual(settings.combo_servico.currentText(), "TAPA BURACO")
+        self.assertEqual(settings.edit_dia.text(), "15")
+
+        # Troca para Foto 3 (sem metadados)
+        editor.image_list.setCurrentRow(2)
+        self.assertEqual(settings.combo_obra.currentText(), "TT-563/2024")
+        self.assertEqual(settings.edit_estaca.text(), "100+0")
+        self.assertEqual(settings.combo_lado.currentText(), "D")
+        self.assertEqual(settings.edit_utm.text(), "20M 111111 2222222")
+        self.assertFalse(settings.check_data.isChecked())
+
+        # Desafixa tudo e verifica leitura normal de metadados
+        for key in ("obra", "estaca", "lado", "utm", "show_date"):
+            settings.pin_buttons[key].setChecked(False)
+        editor.image_list.setCurrentRow(1)
+        settings.pin_buttons["lado"].setChecked(False)
+        editor._load_and_apply_metadata(str(self.photo2))
+        self.assertEqual(settings.combo_obra.currentText(), "SR-592/2020")
+        self.assertEqual(settings.edit_estaca.text(), "250+10")
+        self.assertEqual(settings.combo_lado.currentText(), "E")
+        self.assertEqual(settings.edit_utm.text(), "20M 333333 4444444")
+
 if __name__ == "__main__":
     unittest.main()
